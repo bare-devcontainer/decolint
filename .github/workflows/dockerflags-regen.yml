@@ -52,14 +52,15 @@ jobs:
       needs.generate.outputs.contents != '' ||
       github.event.pull_request.user.login != 'renovate[bot]'
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      # Authenticates as the App through OIDC workload federation instead of a private key.
+      id-token: write
     steps:
       # A commit made with GITHUB_TOKEN does not trigger workflows, which would leave it without CI.
       - id: token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.HOUSEKEEPER_CLIENT_ID }}
-          private-key: ${{ secrets.HOUSEKEEPER_PRIVATE_KEY }}
           permission-contents: write
       # Committing through the API, not "git push", makes GitHub sign the commit and attribute it
       # to the App, as the main ruleset requires. The App's bot is listed in Renovate's

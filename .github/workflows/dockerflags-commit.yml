@@ -1,0 +1,93 @@
+name: Commit dockerflags
+
+# Commits the table that dockerflags-regen.yml regenerated to the Renovate branch.
+#
+# It is a separate workflow because the housekeeper App authenticates it through OIDC workload
+# federation, whose policy trusts one workflow file on main: a pull_request run has the ref
+# refs/pull/N/merge, while a workflow_run run has the default branch's ref. Changes to this file
+# take effect only once merged to main.
+on:
+  workflow_run:
+    workflows: [Regenerate dockerflags]
+    types: [completed]
+
+permissions: {}
+cache-mode: none
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  commit:
+    # workflow_run also follows runs for pull requests from forks, whose branches are not ours to
+    # push to.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          PULL_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          if [[ -z $PULL_NUMBER ]]; then
+            exit 0
+          fi
+          author=$(gh api "repos/$REPOSITORY/pulls/$PULL_NUMBER" --jq .user.login)
+          if [[ $author != 'renovate[bot]' ]]; then
+            exit 0
+          fi
+          count=$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/artifacts?name=runflags" --jq .total_count)
+          if [[ $count != 0 ]]; then
+            echo "commit=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.commit == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runflags
+          path: ${{ runner.temp }}/runflags
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      # A commit made with GITHUB_TOKEN does not trigger workflows, which would leave it without CI.
+      - if: steps.check.outputs.commit == 'true'
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.HOUSEKEEPER_CLIENT_ID }}
+          permission-contents: write
+      # Committing through the API, not "git push", makes GitHub sign the commit and attribute it
+      # to the App, as the main ruleset requires. The App's bot is listed in Renovate's
+      # gitIgnoredAuthors, so Renovate keeps updating the branch. If the branch moved since
+      # generation, expectedHeadOid fails the commit; the run for the newer commit regenerates.
+      - if: steps.check.outputs.commit == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          FILE: ${{ runner.temp }}/runflags/runflags.go
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          jq -n \
+            --arg repository "$REPOSITORY" \
+            --arg branch "$HEAD_REF" \
+            --arg head "$HEAD_SHA" \
+            --arg contents "$(base64 -w0 "$FILE")" \
+            '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {input: {
+                branch: {repositoryNameWithOwner: $repository, branchName: $branch},
+                expectedHeadOid: $head,
+                message: {headline: "chore(deps): regenerate dockerargs/runflags.go"},
+                fileChanges: {additions: [{path: "dockerargs/runflags.go", contents: $contents}]}
+              }}
+            }' |
+            gh api graphql --input -

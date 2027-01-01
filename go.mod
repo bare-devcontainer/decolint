@@ -65,7 +65,7 @@ require (
 	github.com/bep/debounce v1.2.0 // indirect
 	github.com/bep/gitmap v1.9.0 // indirect
 	github.com/bep/goat v0.5.0 // indirect
-	github.com/bep/godartsass/v2 v2.5.0 // indirect
+	github.com/bep/godartsass/v2 v2.6.0 // indirect
 	github.com/bep/golocales v0.4.0 // indirect
 	github.com/bep/goportabletext v0.2.0 // indirect
 	github.com/bep/helpers v0.12.0 // indirect
@@ -117,7 +117,7 @@ require (
 	github.com/gohugoio/go-radix v1.2.0 // indirect
 	github.com/gohugoio/hashstructure v1.0.0 // indirect
 	github.com/gohugoio/httpcache v0.9.0 // indirect
-	github.com/gohugoio/hugo v0.172.3 // indirect
+	github.com/gohugoio/hugo v0.172.4 // indirect
 	github.com/gohugoio/hugo-goldmark-extensions/extras v0.7.0 // indirect
 	github.com/gohugoio/hugo-goldmark-extensions/passthrough v0.6.0 // indirect
 	github.com/gohugoio/qr v0.1.0 // indirect
